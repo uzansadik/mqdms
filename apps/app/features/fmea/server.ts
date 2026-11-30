@@ -1,8 +1,5 @@
-import { db } from "@mqdms/db";
-import { fmeaDocument, process, processVariant, processVariantRevision } from "@mqdms/db/schema";
-import { and, eq } from "drizzle-orm";
-
 import { requirePermission } from "@/features/auth/session";
+import { listProcessOptions } from "@/features/master-processes/repository";
 import {
   type ActionPriorityRow,
   DEFAULT_ACTION_PRIORITY_MATRIX,
@@ -10,6 +7,7 @@ import {
   type RiskClassRow,
 } from "./rating";
 import {
+  type FmeaDocumentFilters,
   getFmeaDocument,
   listActionPriorityMatrix,
   listActions,
@@ -33,12 +31,12 @@ export async function requireFmeaAccess(action = "read"): Promise<void> {
 }
 
 /**
- * Revision'daki FMEA belgeleri.
+ * FMEA dizini.
  *
- * Belge bulunamazsa `null` döner; sayfa `notFound()` ile 404 üretir.
+ * FMEA'lar bağımsız belgelerdir; liste modülün kendi giriş noktasıdır.
  */
-export async function getFmeaDocumentListData(organizationId: string, revisionId: string) {
-  const documents = await listFmeaDocuments(organizationId, revisionId);
+export async function getFmeaIndexData(organizationId: string, filters: FmeaDocumentFilters = {}) {
+  const documents = await listFmeaDocuments(organizationId, filters);
 
   return { documents };
 }
@@ -67,6 +65,7 @@ export async function getFmeaDocumentDetailData(organizationId: string, document
     specialCharacteristics,
     actionPriorityMatrix,
     riskClassMatrix,
+    processes,
   ] = await Promise.all([
     listStructureElements(organizationId, documentId),
     listFunctions(organizationId, documentId),
@@ -77,10 +76,12 @@ export async function getFmeaDocumentDetailData(organizationId: string, document
     listSpecialCharacteristics(organizationId, documentId),
     listActionPriorityMatrix(organizationId),
     listRiskClassMatrix(organizationId),
+    listProcessOptions(organizationId),
   ]);
 
   return {
     document,
+    processes,
     structureElements,
     functions,
     failureModes,
@@ -91,51 +92,6 @@ export async function getFmeaDocumentDetailData(organizationId: string, document
     actionPriorityMatrix: actionPriorityMatrix ?? DEFAULT_ACTION_PRIORITY_MATRIX,
     riskClassMatrix: riskClassMatrix ?? DEFAULT_RISK_CLASS_MATRIX,
   };
-}
-
-/**
- * Organizasyonun tüm FMEA belgeleri.
- *
- * Global dizin; belge detayı revision içindeki adrese yönlendirir.
- */
-export async function getFmeaIndexData(organizationId: string) {
-  const documents = await listFmeaDocuments(organizationId);
-
-  return { documents };
-}
-
-/**
- * Belgenin revision içindeki adresi.
- *
- * Global dizinden belge detayına yönlendirmek için kullanılır.
- */
-export async function getFmeaDocumentHref(
-  organizationId: string,
-  documentId: string,
-): Promise<string | null> {
-  const rows = await db
-    .select({
-      processId: process.id,
-      variantId: processVariant.id,
-      revisionId: processVariantRevision.id,
-    })
-    .from(fmeaDocument)
-    .innerJoin(
-      processVariantRevision,
-      eq(processVariantRevision.id, fmeaDocument.processVariantRevisionId),
-    )
-    .innerJoin(processVariant, eq(processVariant.id, processVariantRevision.processVariantId))
-    .innerJoin(process, eq(process.id, processVariant.processId))
-    .where(and(eq(fmeaDocument.organizationId, organizationId), eq(fmeaDocument.id, documentId)))
-    .limit(1);
-
-  const row = rows[0];
-
-  if (!row) {
-    return null;
-  }
-
-  return `/master-processes/${row.processId}/variants/${row.variantId}/revisions/${row.revisionId}/fmea/${documentId}`;
 }
 
 /** Değerlendirme matrisleri; boşsa varsayılan kullanılır. */

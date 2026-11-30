@@ -100,6 +100,7 @@ export const factoryRoleTemplates: readonly FactoryRoleTemplate[] = [
       imports: ["read", "create", "execute"],
 
       masterProcesses: ["read"],
+      processSteps: ["read", "create", "update", "archive"],
       processVariants: ["read", "approve", "release"],
     },
     versionPermissions: {
@@ -124,6 +125,10 @@ export const factoryRoleTemplates: readonly FactoryRoleTemplate[] = [
       "5": {
         fmea: ["export"],
       },
+
+      "6": {
+        processSteps: ["read", "create", "update", "archive"],
+      },
     },
   },
   {
@@ -147,6 +152,7 @@ export const factoryRoleTemplates: readonly FactoryRoleTemplate[] = [
       plants: ["read"],
 
       masterProcesses: ["read"],
+      processSteps: ["read", "create", "update", "archive"],
       processVariants: ["read"],
     },
     versionPermissions: {
@@ -169,6 +175,10 @@ export const factoryRoleTemplates: readonly FactoryRoleTemplate[] = [
       },
 
       "5": {},
+
+      "6": {
+        processSteps: ["read", "create", "update", "archive"],
+      },
     },
   },
   {
@@ -191,6 +201,7 @@ export const factoryRoleTemplates: readonly FactoryRoleTemplate[] = [
       plants: ["read"],
 
       masterProcesses: ["read"],
+      processSteps: ["read", "create", "update", "archive"],
       processVariants: ["read"],
     },
     versionPermissions: {
@@ -211,6 +222,10 @@ export const factoryRoleTemplates: readonly FactoryRoleTemplate[] = [
       },
 
       "5": {},
+
+      "6": {
+        processSteps: ["read", "create", "update", "archive"],
+      },
     },
   },
   {
@@ -234,6 +249,7 @@ export const factoryRoleTemplates: readonly FactoryRoleTemplate[] = [
       plants: ["read"],
 
       masterProcesses: ["read"],
+      processSteps: ["read", "create", "update", "archive"],
       processVariants: ["read", "approve", "reject"],
     },
     versionPermissions: {
@@ -255,6 +271,10 @@ export const factoryRoleTemplates: readonly FactoryRoleTemplate[] = [
 
       "5": {
         fmea: ["export"],
+      },
+
+      "6": {
+        processSteps: ["read", "create", "update", "archive"],
       },
     },
   },
@@ -286,6 +306,7 @@ export const factoryRoleTemplates: readonly FactoryRoleTemplate[] = [
         "manageVariants",
         "derive",
       ],
+      processSteps: ["read", "create", "update", "archive"],
       processVariants: ["read", "create", "update", "submit", "compare"],
     },
     versionPermissions: {
@@ -314,6 +335,10 @@ export const factoryRoleTemplates: readonly FactoryRoleTemplate[] = [
 
       "5": {
         fmea: ["export"],
+      },
+
+      "6": {
+        processSteps: ["read", "create", "update", "archive"],
       },
     },
   },
@@ -354,6 +379,8 @@ export const factoryRoleTemplates: readonly FactoryRoleTemplate[] = [
       },
 
       "5": {},
+
+      "6": {},
     },
   },
   {
@@ -376,6 +403,8 @@ export const factoryRoleTemplates: readonly FactoryRoleTemplate[] = [
       "4": {},
 
       "5": {},
+
+      "6": {},
     },
   },
   {
@@ -414,6 +443,8 @@ export const factoryRoleTemplates: readonly FactoryRoleTemplate[] = [
       },
 
       "5": {},
+
+      "6": {},
     },
   },
   {
@@ -452,6 +483,8 @@ export const factoryRoleTemplates: readonly FactoryRoleTemplate[] = [
       },
 
       "5": {},
+
+      "6": {},
     },
   },
   {
@@ -490,6 +523,8 @@ export const factoryRoleTemplates: readonly FactoryRoleTemplate[] = [
       },
 
       "5": {},
+
+      "6": {},
     },
   },
   {
@@ -520,12 +555,17 @@ export const factoryRoleTemplates: readonly FactoryRoleTemplate[] = [
       "5": {
         fmea: ["export"],
       },
+
+      // Denetçi hiçbir kaydı değiştirmez; adımları yalnızca okur.
+      "6": {
+        processSteps: ["read"],
+      },
     },
   },
 ];
 
 /** Seed katalogunun sürümü. */
-export const FACTORY_SEED_VERSION = "5";
+export const FACTORY_SEED_VERSION = "6";
 
 /**
  * Seed rolünün izin çiftleri.

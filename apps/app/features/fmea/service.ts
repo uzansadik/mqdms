@@ -13,9 +13,7 @@ import {
   fmeaSpecialCharacteristic,
   fmeaStructureElement,
 } from "@mqdms/db/schema";
-import { and, eq } from "drizzle-orm";
-
-import { assertRevisionEditable } from "@/features/process-variants/service";
+import { and, eq, sql } from "drizzle-orm";
 
 import { canTransition, type FmeaDocumentStatus } from "./lifecycle";
 import {
@@ -41,9 +39,11 @@ import { buildImportedStructureRows } from "./source-import";
 /**
  * FMEA servisi.
  *
- * Belgeler Process Variant Revision'a bağlıdır ve yalnızca **taslak**
- * durumdayken düzenlenebilir. Bir hata için iki kilit birlikte doğrulanır:
- * belgenin kendi durumu ve bağlı olduğu revision'ın durumu.
+ * FMEA **bağımsız** bir kalite belgesidir: kendi yaşam döngüsü, kendi durumu
+ * ve kendi sürümü vardır. Process kütüphanesinin bir parçası değildir.
+ *
+ * Belge yalnızca **taslak** durumdayken düzenlenebilir; incelemeye gönderilen
+ * bir belgenin içeriği kilitlenir.
  */
 
 /** İş kuralı ihlali. */
@@ -83,17 +83,13 @@ function toNull(value: string | undefined): string | null {
 /**
  * Belgenin düzenlenebilir olduğunu doğrular.
  *
- * İki koşul birlikte aranır:
- *
- * 1. Belgenin durumu `DRAFT` olmalıdır; incelemeye gönderilmiş bir belge
- *    üzerinde içerik değiştirilemez.
- * 2. Bağlı olduğu Process Variant Revision düzenlenebilir olmalıdır; aksi
- *    hâlde FMEA, değişmiş bir prosesi analiz ediyor olur.
+ * Tek koşul vardır: belgenin durumu `DRAFT` olmalıdır. İncelemeye gönderilmiş
+ * bir belge üzerinde içerik değiştirilemez.
  */
 async function assertDocumentEditable(
   context: AuthContext,
   documentId: string,
-): Promise<{ id: string; processVariantRevisionId: string; version: number }> {
+): Promise<{ id: string; version: number }> {
   const document = await getFmeaDocument(context.organizationId, documentId);
 
   if (!document) {
@@ -107,11 +103,8 @@ async function assertDocumentEditable(
     );
   }
 
-  await assertRevisionEditable(context, document.processVariantRevisionId);
-
   return {
     id: document.id,
-    processVariantRevisionId: document.processVariantRevisionId,
     version: document.version,
   };
 }
@@ -119,8 +112,8 @@ async function assertDocumentEditable(
 /**
  * Belgenin düzenlenebilir olduğunu doğrular ve belgeyi döner.
  *
- * Alt kayıtlar (yapı elemanı, hata modu vb.) önce belgeye, sonra belge
- * üzerinden revision'a bağlıdır; bu yüzden iki doğrulama birlikte yapılır.
+ * Alt kayıtlar (yapı elemanı, hata modu vb.) belgeye bağlıdır; bu yüzden
+ * önce kaydın kendisi bulunur, sonra belgesinin durumu denetlenir.
  */
 async function assertTargetEditable(
   context: AuthContext,
@@ -143,12 +136,9 @@ async function assertTargetEditable(
 /** Yeni FMEA belgesi oluşturur. */
 export async function createFmeaDocument(
   context: AuthContext,
-  revisionId: string,
   input: FmeaDocumentFormValues,
 ): Promise<string> {
   await requireFmeaPermission(context, "create");
-
-  await assertRevisionEditable(context, revisionId);
 
   return db.transaction(async (tx) => {
     const existing = await tx
@@ -157,21 +147,20 @@ export async function createFmeaDocument(
       .where(
         and(
           eq(fmeaDocument.organizationId, context.organizationId),
-          eq(fmeaDocument.processVariantRevisionId, revisionId),
-          eq(fmeaDocument.fmeaType, input.fmeaType),
+          eq(sql`lower(${fmeaDocument.code})`, input.code.trim().toLowerCase()),
         ),
       )
       .limit(1);
 
     if (existing[0]) {
-      throw new FmeaRuleError("Bu revision için bu FMEA tipinde zaten bir belge var.", "CONFLICT");
+      throw new FmeaRuleError("Bu FMEA kodu zaten kullanılıyor.", "CONFLICT");
     }
 
     const created = await tx
       .insert(fmeaDocument)
       .values({
         organizationId: context.organizationId,
-        processVariantRevisionId: revisionId,
+        processId: toNull(input.processId),
         code: input.code.trim(),
         name: input.name.trim(),
         description: toNull(input.description),
@@ -198,10 +187,10 @@ export async function createFmeaDocument(
         action: "fmeaDocument.created",
         target: { type: "fmeaDocument", id: documentId },
         metadata: {
-          processVariantRevisionId: revisionId,
           code: input.code.trim(),
           name: input.name.trim(),
           fmeaType: input.fmeaType,
+          processId: toNull(input.processId),
         },
       },
       tx,
@@ -246,6 +235,7 @@ export async function updateFmeaDocument(
     await tx
       .update(fmeaDocument)
       .set({
+        processId: toNull(input.processId),
         code: input.code.trim(),
         name: input.name.trim(),
         description: toNull(input.description),
@@ -451,6 +441,7 @@ export async function createStructureElement(
         code: input.code.trim(),
         name: input.name.trim(),
         description: toNull(input.description),
+        processStepId: toNull(input.processStepId),
         flowNodeId: toNull(input.flowNodeId),
         itemId: toNull(input.itemId),
         processWorkElementId: toNull(input.processWorkElementId),
@@ -506,6 +497,7 @@ export async function updateStructureElement(
         code: input.code.trim(),
         name: input.name.trim(),
         description: toNull(input.description),
+        processStepId: toNull(input.processStepId),
         flowNodeId: toNull(input.flowNodeId),
         itemId: toNull(input.itemId),
         processWorkElementId: toNull(input.processWorkElementId),
@@ -1454,13 +1446,6 @@ export async function importStructureFromSource(
 
   await assertDocumentEditable(context, input.documentId);
 
-  if (input.source === "FLOW" && document.fmeaType !== "PFMEA") {
-    throw new FmeaRuleError(
-      "Akış kaynağı yalnızca PFMEA belgelerinde kullanılabilir.",
-      "INVALID_INPUT",
-    );
-  }
-
   if (input.source === "ITEM" && document.fmeaType !== "DFMEA") {
     throw new FmeaRuleError(
       "Ürün kaynağı yalnızca DFMEA belgelerinde kullanılabilir.",
@@ -1468,9 +1453,9 @@ export async function importStructureFromSource(
     );
   }
 
-  if (input.source === "PROCESS" && document.fmeaType !== "SFMEA") {
+  if (input.source === "PROCESS" && document.fmeaType !== "PFMEA") {
     throw new FmeaRuleError(
-      "Proses kaynağı yalnızca SFMEA belgelerinde kullanılabilir.",
+      "Proses kaynağı yalnızca PFMEA belgelerinde kullanılabilir.",
       "INVALID_INPUT",
     );
   }
@@ -1511,15 +1496,11 @@ async function importStructureRows(
     throw new FmeaRuleError("FMEA belgesi bulunamadı.", "NOT_FOUND");
   }
 
-  const rows = await buildImportedStructureRows(
-    context.organizationId,
-    document.processVariantRevisionId,
-    input,
-    tx,
-  );
+  const rows = await buildImportedStructureRows(context.organizationId, input, tx);
 
   const existing = await tx
     .select({
+      processStepId: fmeaStructureElement.processStepId,
       flowNodeId: fmeaStructureElement.flowNodeId,
       itemId: fmeaStructureElement.itemId,
     })
@@ -1530,6 +1511,10 @@ async function importStructureRows(
         eq(fmeaStructureElement.fmeaDocumentId, documentId),
       ),
     );
+
+  const knownProcessSteps = new Set(
+    existing.map((row) => row.processStepId).filter((value): value is string => Boolean(value)),
+  );
 
   const knownFlowNodes = new Set(
     existing.map((row) => row.flowNodeId).filter((value): value is string => Boolean(value)),
@@ -1543,6 +1528,11 @@ async function importStructureRows(
   let created = 0;
 
   for (const row of rows) {
+    if (row.processStepId && knownProcessSteps.has(row.processStepId)) {
+      createdIds.push(null);
+      continue;
+    }
+
     if (row.flowNodeId && knownFlowNodes.has(row.flowNodeId)) {
       createdIds.push(null);
       continue;
@@ -1565,6 +1555,7 @@ async function importStructureRows(
         code: row.code,
         name: row.name,
         description: row.description,
+        processStepId: row.processStepId,
         flowNodeId: row.flowNodeId,
         itemId: row.itemId,
         processWorkElementId: row.processWorkElementId,

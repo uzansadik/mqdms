@@ -60,6 +60,26 @@ export type ProcessRecord = {
   archivedAt: Date | null;
 };
 
+/**
+ * Seçim listesi.
+ *
+ * Proses adımı ve FMEA formlarında kullanılır.
+ */
+export type ProcessOption = {
+  id: string;
+  code: string;
+  name: string;
+};
+
+/** Arşivlenmemiş proseslerin seçim listesi. */
+export async function listProcessOptions(organizationId: string): Promise<ProcessOption[]> {
+  return db
+    .select({ id: process.id, code: process.code, name: process.name })
+    .from(process)
+    .where(and(eq(process.organizationId, organizationId), isNull(process.archivedAt)))
+    .orderBy(asc(process.code));
+}
+
 /** Filtreleri SQL koşullarına çevirir. */
 function processFilters(query: ProcessListQuery): SQL[] {
   const conditions: SQL[] = [eq(process.organizationId, query.organizationId)];

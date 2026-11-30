@@ -13,15 +13,19 @@ import {
 } from "drizzle-orm/pg-core";
 
 import { organization, user } from "../initial/auth";
-import { processVariantRevision } from "../mes/process-variant-revision";
+import { process } from "../mes/process";
 import { fmeaDocumentStatus, fmeaEvaluationMethod, fmeaType } from "./enums";
 
 /**
  * FMEA Belgesi.
  *
- * AIAG & VDA'nın yedi adımının çıktısını taşıyan ana kayıttır: bir
- * Process Variant Revision'ın içine yerleşir ve o revision'ın teknik
- * içeriğiyle aynı yaşam döngüsünü paylaşır.
+ * AIAG & VDA'nın yedi adımının çıktısını taşıyan ana kayıttır. FMEA
+ * **bağımsız** bir kalite belgesidir: kendi yaşam döngüsü, kendi durumu ve
+ * kendi sürümü vardır. Process kütüphanesinin bir parçası değildir.
+ *
+ * Analiz edilen proses **opsiyonel** bir referanstır (`processId`); FMEA
+ * hiçbir proses kaydına bağımlı olmadan açılabilir, düzenlenebilir ve
+ * yayınlanabilir.
  *
  * `PFMEA` / `DFMEA` / `SFMEA` tipleri aynı şemayı kullanır; yalnızca
  * *yapı analizi kaynağı* tipe göre değişir (bkz. `fmea_structure_element`).
@@ -35,8 +39,8 @@ export const fmeaDocument = pgTable(
       .notNull()
       .references(() => organization.id, { onDelete: "cascade" }),
 
-    /** Belgenin ait olduğu Process Variant Revision. */
-    processVariantRevisionId: uuid("process_variant_revision_id").notNull(),
+    /** Analiz edilen proses; opsiyonel. */
+    processId: uuid("process_id"),
 
     /** Kısa tanımlayıcı (ör. `PFMEA-GKK-METAL`). */
     code: text("code").notNull(),
@@ -103,25 +107,17 @@ export const fmeaDocument = pgTable(
     ),
 
     /*
-     * Aynı revision içinde her FMEA tipinden tek belge bulunur.
-     */
-    unique("fmea_document_revision_id_fmea_type_unique").on(
-      table.processVariantRevisionId,
-      table.fmeaType,
-    ),
-
-    /*
-     * Belge, ait olduğu revision ile **aynı organizasyonda** olmak
-     * zorundadır.
+     * Analiz edilen proses referansı **opsiyoneldir**; verildiğinde aynı
+     * organizasyonda olmak zorundadır.
      */
     foreignKey({
-      columns: [table.organizationId, table.processVariantRevisionId],
-      foreignColumns: [processVariantRevision.organizationId, processVariantRevision.id],
-      name: "fmea_document_revision_org_fk",
-    }).onDelete("cascade"),
+      columns: [table.organizationId, table.processId],
+      foreignColumns: [process.organizationId, process.id],
+      name: "fmea_document_process_org_fk",
+    }).onDelete("no action"),
 
     index("fmea_document_organization_id_idx").on(table.organizationId),
-    index("fmea_document_revision_id_idx").on(table.processVariantRevisionId),
+    index("fmea_document_process_id_idx").on(table.processId),
     index("fmea_document_fmea_type_idx").on(table.fmeaType),
     index("fmea_document_status_idx").on(table.status),
   ],

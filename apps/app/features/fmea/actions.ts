@@ -72,10 +72,7 @@ function toActionError(error: unknown): string {
 /* -------------------------------------------------------------------------- */
 
 /** Yeni FMEA belgesi oluşturur. */
-export async function createFmeaDocumentAction(
-  revisionId: string,
-  input: unknown,
-): Promise<FmeaActionResult> {
+export async function createFmeaDocumentAction(input: unknown): Promise<FmeaActionResult> {
   const parsed = fmeaDocumentFormSchema.safeParse(input);
 
   if (!parsed.success) {
@@ -85,7 +82,7 @@ export async function createFmeaDocumentAction(
   const context = await requireAuthContext();
 
   try {
-    await createFmeaDocument(context, revisionId, parsed.data);
+    await createFmeaDocument(context, parsed.data);
 
     return { success: true };
   } catch (error) {

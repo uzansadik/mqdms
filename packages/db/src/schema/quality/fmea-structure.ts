@@ -15,6 +15,7 @@ import {
 import { organization } from "../initial/auth";
 import { item } from "../inventory/item";
 import { flowNode } from "../mes/flow-node";
+import { processStep } from "../mes/process-step";
 import { processWorkElement } from "../mes/process-work-element";
 import { fmeaStructureLevel } from "./enums";
 import { fmeaDocument } from "./fmea-document";
@@ -26,9 +27,14 @@ import { fmeaDocument } from "./fmea-document";
  * bileşen hiyerarşisi.
  *
  * Yapı elemanı **proses kütüphanesinden türetilebilir** ama bağımsız bir
- * kayıttır: `flowNodeId` (PFMEA faaliyet), `itemId` (DFMEA ürün) veya
- * `processWorkElementId` (4M iş unsuru) referanslarından **en fazla biri**
- * dolar. Bu ayrım, kurumun kendi yapısını da analiz edebilmesini sağlar.
+ * kayıttır: `processStepId` (PFMEA proses adımı), `flowNodeId` (akış
+ * faaliyeti), `itemId` (DFMEA ürün) veya `processWorkElementId` (4M iş unsuru)
+ * referanslarından **en fazla biri** dolar. Bu ayrım, kurumun kendi
+ * yapısını da analiz edebilmesini sağlar.
+ *
+ * Seviyeler AIAG–VDA'nın derinlik anlamını taşır: bir PFMEA'da `SYSTEM`
+ * analiz edilen prosesin kendisi, `SUBSYSTEM` proses adımı, `COMPONENT`
+ * bileşen/iş unsurudur.
  */
 export const fmeaStructureElement = pgTable(
   "fmea_structure_element",
@@ -52,6 +58,9 @@ export const fmeaStructureElement = pgTable(
     name: text("name").notNull(),
 
     description: text("description"),
+
+    /** PFMEA: proses adımı. */
+    processStepId: uuid("process_step_id"),
 
     /** PFMEA: akış faaliyeti. */
     flowNodeId: uuid("flow_node_id"),
@@ -101,12 +110,12 @@ export const fmeaStructureElement = pgTable(
     ),
 
     /*
-     * Kaynak referanslarından en fazla biri dolar: bir eleman hem akış
-     * faaliyeti hem ürün olamaz.
+     * Kaynak referanslarından en fazla biri dolar: bir eleman hem proses
+     * adımı hem akış faaliyeti hem ürün olamaz.
      */
     check(
       "fmea_structure_element_single_source_check",
-      sql`((${table.flowNodeId} IS NOT NULL)::int + (${table.itemId} IS NOT NULL)::int + (${table.processWorkElementId} IS NOT NULL)::int) <= 1`,
+      sql`((${table.processStepId} IS NOT NULL)::int + (${table.flowNodeId} IS NOT NULL)::int + (${table.itemId} IS NOT NULL)::int + (${table.processWorkElementId} IS NOT NULL)::int) <= 1`,
     ),
 
     foreignKey({
@@ -123,6 +132,12 @@ export const fmeaStructureElement = pgTable(
       columns: [table.organizationId, table.fmeaDocumentId, table.parentId],
       foreignColumns: [table.organizationId, table.fmeaDocumentId, table.id],
       name: "fmea_structure_element_parent_org_fk",
+    }).onDelete("no action"),
+
+    foreignKey({
+      columns: [table.organizationId, table.processStepId],
+      foreignColumns: [processStep.organizationId, processStep.id],
+      name: "fmea_structure_element_process_step_org_fk",
     }).onDelete("no action"),
 
     foreignKey({
@@ -146,6 +161,7 @@ export const fmeaStructureElement = pgTable(
     index("fmea_structure_element_organization_id_idx").on(table.organizationId),
     index("fmea_structure_element_document_id_idx").on(table.fmeaDocumentId),
     index("fmea_structure_element_parent_id_idx").on(table.parentId),
+    index("fmea_structure_element_process_step_id_idx").on(table.processStepId),
     index("fmea_structure_element_flow_node_id_idx").on(table.flowNodeId),
     index("fmea_structure_element_item_id_idx").on(table.itemId),
   ],

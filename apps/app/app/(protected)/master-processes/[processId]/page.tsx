@@ -16,11 +16,13 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@mqdms/ui/components/t
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
-import { requireAuthContext } from "@/features/auth/session";
+import { canAccess, requireAuthContext } from "@/features/auth/session";
 import {
   getProcessDetailData,
   requireMasterProcessesAccess,
 } from "@/features/master-processes/server";
+import { ProcessStepPanel } from "@/features/process-steps/components/process-step-panel";
+import { listProcessSteps } from "@/features/process-steps/repository";
 import { ProcessVariantRowActions } from "@/features/process-variants/components/process-variant-row-actions";
 import { listVariantsOfProcess } from "@/features/process-variants/repository";
 import { StatusBadge } from "@/features/shared/status-badge";
@@ -32,9 +34,9 @@ type PageProps = {
 /**
  * Master Process detayı.
  *
- * Sekmeler: genel bakış, varyantlar, geçmiş. Teknik içerik (Flow, Work
- * Element, ...) varyant revision'ı üzerinde tutulur ve sonraki dilimlerde
- * eklenir.
+ * Sekmeler: genel bakış, varyantlar, proses adımları, geçmiş. Teknik içerik
+ * (Flow, Work Element, ...) varyant revision'ı üzerinde tutulur ve sonraki
+ * dilimlerde eklenir.
  */
 export default async function MasterProcessDetailPage({ params }: PageProps) {
   const context = await requireAuthContext();
@@ -49,13 +51,15 @@ export default async function MasterProcessDetailPage({ params }: PageProps) {
     notFound();
   }
 
-  const [variants, history] = await Promise.all([
+  const [variants, steps, history, canManageSteps] = await Promise.all([
     listVariantsOfProcess(context.organizationId, processId),
+    listProcessSteps(context.organizationId, processId),
     listAuditLogs({
       organizationId: context.organizationId,
       targetType: "process",
       targetId: processId,
     }),
+    canAccess(context, "processSteps", "update"),
   ]);
 
   const t = await getTranslations();
@@ -108,6 +112,8 @@ export default async function MasterProcessDetailPage({ params }: PageProps) {
           <TabsTrigger value="overview">{t("processes.detail.tabs.overview")}</TabsTrigger>
 
           <TabsTrigger value="variants">{t("processes.detail.tabs.variants")}</TabsTrigger>
+
+          <TabsTrigger value="steps">{t("processSteps.title")}</TabsTrigger>
 
           <TabsTrigger value="history">{t("processes.detail.tabs.history")}</TabsTrigger>
         </TabsList>
@@ -237,6 +243,24 @@ export default async function MasterProcessDetailPage({ params }: PageProps) {
               )}
             </CardContent>
           </Card>
+        </TabsContent>
+
+        <TabsContent className="mt-4 space-y-4" value="steps">
+          <ProcessStepPanel
+            editable={canManageSteps}
+            process={{
+              id: data.process.id,
+              code: data.process.code,
+              name: data.process.name,
+            }}
+            steps={steps.map((step) => ({
+              id: step.id,
+              operationNumber: step.operationNumber,
+              name: step.name,
+              description: step.description,
+              processVariantId: step.processVariantId,
+            }))}
+          />
         </TabsContent>
 
         <TabsContent className="mt-4 space-y-4" value="history">

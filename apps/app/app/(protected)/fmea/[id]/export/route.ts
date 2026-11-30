@@ -6,12 +6,7 @@ import { buildFailureTree, flattenFailureTree } from "@/features/fmea/failure-tr
 import { getFmeaDocumentDetailData, requireFmeaAccess } from "@/features/fmea/server";
 
 type RouteContext = {
-  params: Promise<{
-    processId: string;
-    variantId: string;
-    revisionId: string;
-    documentId: string;
-  }>;
+  params: Promise<{ id: string }>;
 };
 
 /**
@@ -25,7 +20,7 @@ export async function GET(_request: Request, context: RouteContext) {
 
   await requireFmeaAccess("export");
 
-  const { documentId } = await context.params;
+  const { id: documentId } = await context.params;
 
   const data = await getFmeaDocumentDetailData(authContext.organizationId, documentId);
 

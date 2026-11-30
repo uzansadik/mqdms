@@ -22,8 +22,8 @@ import { type FmeaDocumentFormValues, fmeaDocumentFormSchema } from "../schema";
 export const FMEA_DOCUMENT_FORM_ID = "fmea-document-form";
 
 type FmeaDocumentFormProps = {
-  /** Ait olduğu Process Variant Revision. */
-  revisionId: string;
+  /** Analiz edilebilecek ana prosesler. */
+  processes?: { id: string; code: string; name: string }[];
 
   /** Düzenleme modunda belge. */
   document?: {
@@ -36,6 +36,7 @@ type FmeaDocumentFormProps = {
     scopeDescription: string | null;
     responsibility: string | null;
     targetDate: string | null;
+    processId: string | null;
   };
 
   /** Oluşturma sonrası çağrılır. */
@@ -47,7 +48,7 @@ type FmeaDocumentFormProps = {
  *
  * Oluşturma ve güncelleme aynı formu paylaşır; tek fark sunucudaki aksiyondur.
  */
-export function FmeaDocumentForm({ revisionId, document, onCreated }: FmeaDocumentFormProps) {
+export function FmeaDocumentForm({ processes = [], document, onCreated }: FmeaDocumentFormProps) {
   const { t } = useI18n();
 
   const [isPending, setIsPending] = useState(false);
@@ -63,6 +64,7 @@ export function FmeaDocumentForm({ revisionId, document, onCreated }: FmeaDocume
       scopeDescription: document?.scopeDescription ?? "",
       responsibility: document?.responsibility ?? "",
       targetDate: document?.targetDate ?? "",
+      processId: document?.processId ?? "",
     },
   });
 
@@ -73,7 +75,7 @@ export function FmeaDocumentForm({ revisionId, document, onCreated }: FmeaDocume
 
     const result = document
       ? await updateFmeaDocumentAction(document.id, values)
-      : await createFmeaDocumentAction(revisionId, values);
+      : await createFmeaDocumentAction(values);
 
     setIsPending(false);
 
@@ -138,6 +140,26 @@ export function FmeaDocumentForm({ revisionId, document, onCreated }: FmeaDocume
         />
 
         <div className="grid gap-4 sm:grid-cols-2">
+          <Controller
+            control={form.control}
+            name="processId"
+            render={({ field }) => (
+              <Field>
+                <FieldLabel htmlFor={field.name}>{t("fmea.form.process.label")}</FieldLabel>
+
+                <NativeSelect {...field} id={field.name}>
+                  <NativeSelectOption value="">-</NativeSelectOption>
+
+                  {processes.map((option) => (
+                    <NativeSelectOption key={option.id} value={option.id}>
+                      {option.code} — {option.name}
+                    </NativeSelectOption>
+                  ))}
+                </NativeSelect>
+              </Field>
+            )}
+          />
+
           <Controller
             control={form.control}
             name="fmeaType"
