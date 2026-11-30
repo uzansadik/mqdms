@@ -38,12 +38,49 @@ export function TreeGrid<TData>({
   emptyMessage,
   className,
   renderCell,
+  initiallyExpanded = false,
+  showExpandControls = false,
+  expandAllLabel = "Expand all",
+  collapseAllLabel = "Collapse all",
 }: TreeGridProps<TData>) {
+  /*
+   * Varsayılan açık satırlar.
+   *
+   * `initiallyExpanded` ile ağaç ilk açılışta tamamen görünür olur. Değer
+   * `undefined` olan satırlar için bu varsayılan geçerlidir; kullanıcı bir
+   * satırı açtığında/kapattığında durum haritasına açık bir değer yazılır.
+   */
+  const defaultExpanded = useMemo(() => {
+    const ids: Record<string, boolean> = {};
+
+    if (!initiallyExpanded) {
+      return ids;
+    }
+
+    const walk = (rows: TData[]) => {
+      for (const row of rows) {
+        const children = getChildren?.(row);
+
+        if (children && children.length > 0) {
+          ids[getRowId(row, 0)] = true;
+
+          walk(children);
+        }
+      }
+    };
+
+    walk(data);
+
+    return ids;
+  }, [data, getChildren, getRowId, initiallyExpanded]);
+
   const [internalExpanded, setInternalExpanded] = useState<Record<string, boolean>>({});
 
   const isControlled = expanded !== undefined;
 
-  const expandedState = isControlled ? expanded : internalExpanded;
+  const expandedState = isControlled
+    ? { ...defaultExpanded, ...expanded }
+    : { ...defaultExpanded, ...internalExpanded };
 
   const handleExpandedChange = useCallback(
     (next: Record<string, boolean>) => {
@@ -191,6 +228,48 @@ export function TreeGrid<TData>({
   );
 
   /**
+   * Ağacın tüm satır kimlikleri.
+   *
+   * Genişletme uygulanmadan önceki satır modeli ağacın tamamını taşır;
+   * "tümünü aç / daralt" düğmeleri buna ihtiyaç duyar.
+   */
+  const allRowIds = useMemo(() => {
+    const ids: string[] = [];
+
+    const walk = (rows: { id: string; subRows: unknown[] }[]) => {
+      for (const row of rows) {
+        ids.push(row.id);
+
+        walk(row.subRows as { id: string; subRows: unknown[] }[]);
+      }
+    };
+
+    walk(table.getPreExpandedRowModel().rows);
+
+    return ids;
+  }, [table]);
+
+  const expandAll = useCallback(() => {
+    const next: Record<string, boolean> = {};
+
+    for (const id of allRowIds) {
+      next[id] = true;
+    }
+
+    handleExpandedChange(next);
+  }, [allRowIds, handleExpandedChange]);
+
+  const collapseAll = useCallback(() => {
+    const next: Record<string, boolean> = {};
+
+    for (const id of allRowIds) {
+      next[id] = false;
+    }
+
+    handleExpandedChange(next);
+  }, [allRowIds, handleExpandedChange]);
+
+  /**
    * Klavye gezinmesi.
    *
    * Düzenlenebilir alanlarda (input, textarea) tuşlar ağaç komutuna
@@ -270,6 +349,26 @@ export function TreeGrid<TData>({
 
   return (
     <div className={cn("flex min-h-0 flex-col", className)}>
+      {showExpandControls ? (
+        <div className="flex items-center justify-end gap-1 pb-2">
+          <button
+            className="hover:bg-muted rounded px-2 py-1 text-xs"
+            onClick={expandAll}
+            type="button"
+          >
+            {expandAllLabel}
+          </button>
+
+          <button
+            className="hover:bg-muted rounded px-2 py-1 text-xs"
+            onClick={collapseAll}
+            type="button"
+          >
+            {collapseAllLabel}
+          </button>
+        </div>
+      ) : null}
+
       <div
         aria-rowcount={rows.length}
         className="relative min-h-0 flex-1 overflow-auto"
@@ -364,6 +463,25 @@ export function TreeGrid<TData>({
                     >
                       {columnIndex === 0 ? (
                         <>
+                          {/*
+                           * Hiyerarşi ipuçları.
+                           *
+                           * Her seviye için ince bir dikey çizgi çizilir;
+                           * çizgiler satırların hizasında durur ve ağacın
+                           * derinliği tek bakışta okunur.
+                           */}
+                          {depth > 0 ? (
+                            <span
+                              aria-hidden="true"
+                              className="shrink-0 self-stretch"
+                              style={{
+                                width: `${depth * 16}px`,
+                                backgroundImage:
+                                  "repeating-linear-gradient(to right, var(--border) 0 1px, transparent 1px 16px)",
+                              }}
+                            />
+                          ) : null}
+
                           <button
                             aria-label={expandedState[row.id] ? "Satırı daralt" : "Satırı genişlet"}
                             className={cn(
@@ -383,23 +501,28 @@ export function TreeGrid<TData>({
                               <ChevronRight className="size-4" />
                             )}
                           </button>
-
-                          <span
-                            aria-hidden="true"
-                            className="shrink-0"
-                            style={{ width: `${depth * 16}px` }}
-                          />
                         </>
                       ) : null}
 
                       <div className="min-w-0 flex-1 overflow-hidden">
-                        {renderCell
-                          ? renderCell({
-                              row: row.original,
-                              columnId: cell.column.id,
-                              depth,
-                            })
-                          : flexRender(cell.column.columnDef.cell, cell.getContext())}
+                        {(() => {
+                          /*
+                           * Özel hücre çizimi **isteğe bağlıdır**: çizici
+                           * `undefined` dönerse sütunun kendi içeriği
+                           * çizilir. `null` dönmek hücreyi boş bırakır.
+                           */
+                          const custom = renderCell?.({
+                            row: row.original,
+                            columnId: cell.column.id,
+                            depth,
+                          });
+
+                          if (custom !== undefined) {
+                            return custom;
+                          }
+
+                          return flexRender(cell.column.columnDef.cell, cell.getContext());
+                        })()}
                       </div>
                     </div>
                   ))}

@@ -146,9 +146,13 @@ export function ProcessStepForm({
                 setOperationNumber(normalized);
               }}
               onChange={(event) => setOperationNumber(event.target.value)}
-              placeholder="OP10"
+              placeholder={t("processSteps.form.operationNumber.placeholder")}
               value={operationNumber}
             />
+
+            <p className="text-xs text-muted-foreground">
+              {t("processSteps.form.operationNumber.hint")}
+            </p>
           </Field>
 
           <Field>

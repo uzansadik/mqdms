@@ -47,6 +47,7 @@ import type {
   FmeaFailureModeFormValues,
   FmeaSeverityClassification,
 } from "../schema";
+import { FmeaControlEditor } from "./fmea-control-editor";
 
 /** Seçim için seçenekler. */
 export type FmeaFailureOption = {
@@ -91,6 +92,8 @@ export function FmeaFailureGrid({
     failureModeId: string;
   }>({ open: false, cause: null, failureModeId: "" });
 
+  const [controlRow, setControlRow] = useState<FailureTreeRow | null>(null);
+
   const [pendingDelete, setPendingDelete] = useState<FailureTreeRow | null>(null);
 
   const tree = useMemo(() => buildTree(rows), [rows]);
@@ -124,6 +127,7 @@ export function FmeaFailureGrid({
       { id: "prevention", header: t("fmea.failures.columns.prevention") },
       { id: "detectionControl", header: t("fmea.failures.columns.detectionControl") },
       { id: "detection", header: t("fmea.failures.columns.detection") },
+      { id: "rpn", header: t("fmea.failures.columns.rpn") },
       { id: "ap", header: t("fmea.failures.columns.actionPriority") },
       { id: "riskClass", header: t("fmea.failures.columns.riskClass") },
       { id: "specialAction", header: t("fmea.failures.columns.specialAction") },
@@ -148,6 +152,7 @@ export function FmeaFailureGrid({
       prevention: "minmax(160px, 1.2fr)",
       detectionControl: "minmax(160px, 1.2fr)",
       detection: "minmax(60px, 0.4fr)",
+      rpn: "minmax(70px, 0.5fr)",
       ap: "minmax(90px, 0.6fr)",
       riskClass: "minmax(110px, 0.7fr)",
       specialAction: "minmax(110px, 0.7fr)",
@@ -163,6 +168,9 @@ export function FmeaFailureGrid({
         case "element":
           return (
             <span className="font-medium">
+              {row.elementNumber ? (
+                <span className="text-muted-foreground mr-2 tabular-nums">{row.elementNumber}</span>
+              ) : null}
               {row.elementCode} — {row.elementName}
             </span>
           );
@@ -203,13 +211,24 @@ export function FmeaFailureGrid({
           return row.occurrence ?? <span className="text-muted-foreground">-</span>;
 
         case "prevention":
-          return row.prevention ?? <span className="text-muted-foreground">-</span>;
-
         case "detectionControl":
-          return row.detectionControl ?? <span className="text-muted-foreground">-</span>;
+          return (
+            <ControlCell
+              editable={editable}
+              onEdit={() => setControlRow(row)}
+              text={columnId === "prevention" ? row.prevention : row.detectionControl}
+            />
+          );
 
         case "detection":
           return row.detection ?? <span className="text-muted-foreground">-</span>;
+
+        case "rpn":
+          return row.rpn ? (
+            <span className="tabular-nums">{row.rpn}</span>
+          ) : (
+            <span className="text-muted-foreground">-</span>
+          );
 
         case "ap":
           return <ApBadge priority={row.actionPriority} />;
@@ -337,14 +356,45 @@ export function FmeaFailureGrid({
 
       <TreeGrid
         className="h-[620px] rounded-md border"
+        collapseAllLabel={t("fmea.structure.actions.collapseAll")}
         columnWidths={columnWidths}
         columns={columns}
         data={tree.roots}
         emptyMessage={t("fmea.documents.empty.description")}
+        expandAllLabel={t("fmea.structure.actions.expandAll")}
         getChildren={(row) => tree.childrenOf.get(row.id) ?? []}
         getRowId={(row) => row.id}
+        initiallyExpanded
         renderCell={renderCell}
+        showExpandControls
       />
+
+      {controlRow ? (
+        <FmeaControlEditor
+          detection={
+            controlRow.detectionControl
+              ? {
+                  description: controlRow.detectionControl,
+                  effectiveness: controlRow.detectionEffectiveness ?? "MODERATE",
+                }
+              : null
+          }
+          documentId={documentId}
+          onDone={() => {
+            setControlRow(null);
+            router.refresh();
+          }}
+          prevention={
+            controlRow.prevention
+              ? {
+                  description: controlRow.prevention,
+                  effectiveness: controlRow.preventionEffectiveness ?? "MODERATE",
+                }
+              : null
+          }
+          row={controlRow}
+        />
+      ) : null}
 
       <Dialog
         onOpenChange={(open) => {
@@ -428,6 +478,39 @@ export function FmeaFailureGrid({
         </AlertDialogContent>
       </AlertDialog>
     </div>
+  );
+}
+
+/**
+ * Önleme / algılama kontrolü hücresi.
+ *
+ * Boş hücre de düzenlenebilir: kontrol eklenmediyse hücre "—" gösterir ve
+ * tıklandığında düzenleyici açılır.
+ */
+function ControlCell({
+  text,
+  editable,
+  onEdit,
+}: {
+  text: string | null;
+  editable: boolean;
+  onEdit: () => void;
+}) {
+  if (!editable) {
+    return text ? <span>{text}</span> : <span className="text-muted-foreground">-</span>;
+  }
+
+  return (
+    <button
+      className="hover:bg-muted w-full truncate rounded px-1 py-0.5 text-left"
+      onClick={(event) => {
+        event.stopPropagation();
+        onEdit();
+      }}
+      type="button"
+    >
+      {text ? text : <span className="text-muted-foreground">-</span>}
+    </button>
   );
 }
 

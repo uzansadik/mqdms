@@ -1,8 +1,10 @@
 import {
   type ActionPriority,
   type ActionPriorityRow,
+  type ControlEffectiveness,
   computeActionPriority,
   computeRiskClass,
+  computeRpn,
   type RiskClass,
   type RiskClassRow,
 } from "./rating";
@@ -15,6 +17,7 @@ import type {
   FmeaStructureElementRecord,
 } from "./repository";
 import type { FmeaCauseCategory, FmeaSeverityClassification } from "./schema";
+import { numberStructureElements } from "./structure-numbering";
 
 /**
  * Hata analizi ağacı.
@@ -35,6 +38,9 @@ export type FailureTreeRow = {
   /** Satırın bağlı olduğu yapı elemanının kimliği. */
   elementId: string;
 
+  /** Yapı elemanının hiyerarşik numarası (`1`, `1.2`, `1.2.1`). */
+  elementNumber: string;
+
   elementCode: string;
   elementName: string;
 
@@ -52,12 +58,17 @@ export type FailureTreeRow = {
   detection: number | null;
 
   prevention: string | null;
+  preventionEffectiveness: ControlEffectiveness | null;
   detectionControl: string | null;
+  detectionEffectiveness: ControlEffectiveness | null;
 
   /** Hesaplanan değerler; yalnızca neden satırında anlamlıdır. */
   actionPriority: ActionPriority | null;
   riskClass: RiskClass | null;
   specialAction: boolean;
+
+  /** Risk Öncelik Sayısı: S × O × D. */
+  rpn: number | null;
 
   /** Nedenin bağlı olduğu aksiyon sayısı. */
   actionCount: number;
@@ -162,6 +173,9 @@ export function buildFailureTree(input: FailureTreeInput): {
     causesByMode.set(cause.failureModeId, list);
   }
 
+  /* Yapı elemanlarının hiyerarşik numaraları türetilir. */
+  const elementNumbers = numberStructureElements(input.structureElements);
+
   const buildCauseRow = (
     cause: FmeaFailureCauseRecord,
     mode: FmeaFailureModeRecord,
@@ -191,6 +205,7 @@ export function buildFailureTree(input: FailureTreeInput): {
       parentId: mode.id,
       kind: "cause",
       elementId: element.id,
+      elementNumber: elementNumbers.get(element.id) ?? "",
       elementCode: element.code,
       elementName: element.name,
       functionName,
@@ -204,10 +219,13 @@ export function buildFailureTree(input: FailureTreeInput): {
       occurrence: cause.occurrence,
       detection: cause.detection,
       prevention: prevention?.description ?? null,
+      preventionEffectiveness: prevention?.effectiveness ?? null,
       detectionControl: detectionControl?.description ?? null,
+      detectionEffectiveness: detectionControl?.effectiveness ?? null,
       actionPriority,
       riskClass,
       specialAction: actionPriority === "H",
+      rpn: computeRpn(mode.severity as never, cause.occurrence as never, cause.detection as never),
       actionCount: actionsByCause.get(cause.id) ?? 0,
     };
   };
@@ -218,6 +236,7 @@ export function buildFailureTree(input: FailureTreeInput): {
       parentId: element.parentId,
       kind: "element",
       elementId: element.id,
+      elementNumber: elementNumbers.get(element.id) ?? "",
       elementCode: element.code,
       elementName: element.name,
       functionName: null,
@@ -231,10 +250,13 @@ export function buildFailureTree(input: FailureTreeInput): {
       occurrence: null,
       detection: null,
       prevention: null,
+      preventionEffectiveness: null,
       detectionControl: null,
+      detectionEffectiveness: null,
       actionPriority: null,
       riskClass: null,
       specialAction: false,
+      rpn: null,
       actionCount: 0,
     };
 

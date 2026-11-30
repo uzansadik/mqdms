@@ -26,13 +26,17 @@ export const processStepFormSchema = z.object({
   /** Adımın uyguladığı proses varyantı; opsiyonel. */
   processVariantId: z.string().trim().uuid().optional().or(z.literal("")),
 
-  /** Operasyon numarası (ör. `OP10`). */
+  /**
+   * Operasyon numarası (ör. `OP10`).
+   *
+   * Boş bırakılırsa servis **sıradaki numarayı otomatik atar**: prosesin
+   * mevcut adımlarının en büyüğüne 10 eklenir.
+   */
   operationNumber: z
     .string()
     .trim()
-    .min(1, "Operasyon numarası zorunludur.")
     .max(20, "Operasyon numarası en fazla 20 karakter olabilir.")
-    .refine((value) => /\d/.test(value), {
+    .refine((value) => value === "" || /\d/.test(value), {
       message: "Operasyon numarası en az bir rakam içermelidir.",
     }),
 

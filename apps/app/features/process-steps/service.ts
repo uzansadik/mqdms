@@ -1,6 +1,6 @@
 import { writeAuditLog } from "@mqdms/audit";
 import { type AuthContext, hasPermission } from "@mqdms/auth/permissions/server";
-import { db } from "@mqdms/db";
+import { type DbClient, db } from "@mqdms/db";
 import { processStep } from "@mqdms/db/schema";
 import { and, eq } from "drizzle-orm";
 
@@ -48,6 +48,37 @@ function toNull(value: string | undefined): string | null {
   return trimmed === "" ? null : trimmed;
 }
 
+/**
+ * Sıradaki operasyon numarası.
+ *
+ * Prosesin mevcut adımlarının en büyük numarasına 10 eklenir (`OP10`,
+ * `OP20`, `OP30` …). Numara verilmezse bu değer kullanılır.
+ */
+async function nextOperationNumber(
+  organizationId: string,
+  processId: string,
+  client: DbClient | typeof db,
+): Promise<string> {
+  const steps = await client
+    .select({ operationNumber: processStep.operationNumber })
+    .from(processStep)
+    .where(
+      and(eq(processStep.organizationId, organizationId), eq(processStep.processId, processId)),
+    );
+
+  const highest = steps.reduce((max, step) => {
+    const digits = step.operationNumber.replace(/\D/g, "");
+
+    if (digits.length === 0) {
+      return max;
+    }
+
+    return Math.max(max, Number.parseInt(digits, 10));
+  }, 0);
+
+  return `OP${highest + 10}`;
+}
+
 /** Process step oluşturur. */
 export async function createProcessStep(
   context: AuthContext,
@@ -55,7 +86,10 @@ export async function createProcessStep(
 ): Promise<string> {
   await requireStepPermission(context, "create");
 
-  const operationNumber = normalizeOperationNumber(input.operationNumber);
+  const operationNumber = input.operationNumber.trim()
+    ? normalizeOperationNumber(input.operationNumber)
+    : await nextOperationNumber(context.organizationId, input.processId, db);
+
   const processVariantId = toNull(input.processVariantId);
 
   const existing = await findProcessStepByOperationNumber(
@@ -137,7 +171,10 @@ export async function updateProcessStep(
     throw new ProcessStepRuleError("Proses adımı bulunamadı.", "NOT_FOUND");
   }
 
-  const operationNumber = normalizeOperationNumber(input.operationNumber);
+  const operationNumber = input.operationNumber.trim()
+    ? normalizeOperationNumber(input.operationNumber)
+    : target.operationNumber;
+
   const processVariantId = toNull(input.processVariantId);
 
   const existing = await findProcessStepByOperationNumber(

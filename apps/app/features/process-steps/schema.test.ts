@@ -36,10 +36,10 @@ describe("proses adımı form şeması", () => {
     expect(parsed.success).toBe(true);
   });
 
-  it("operasyon numarası zorunludur", () => {
+  it("operasyon numarası boş bırakılabilir (otomatik atanır)", () => {
     const parsed = processStepFormSchema.safeParse({ ...valid, operationNumber: "" });
 
-    expect(parsed.success).toBe(false);
+    expect(parsed.success).toBe(true);
   });
 
   it("operasyon numarası en az bir rakam içermelidir", () => {

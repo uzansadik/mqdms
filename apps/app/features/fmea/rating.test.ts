@@ -5,6 +5,7 @@ import {
   type ControlEffectiveness,
   computeActionPriority,
   computeRiskClass,
+  computeRpn,
   DEFAULT_ACTION_PRIORITY_MATRIX,
   DEFAULT_RISK_CLASS_MATRIX,
   type Detection,
@@ -284,6 +285,14 @@ describe("risk sınıfı hesabı", () => {
 
   it("eşleşme bulunamazsa null döner", () => {
     expect(computeRiskClass(1, 1, matrix)).toBeNull();
+  });
+});
+
+describe("risk öncelik sayısı", () => {
+  it("S × O × D olarak hesaplanır", () => {
+    expect(computeRpn(9, 5, 5)).toBe(225);
+    expect(computeRpn(1, 1, 1)).toBe(1);
+    expect(computeRpn(10, 10, 10)).toBe(1000);
   });
 });
 

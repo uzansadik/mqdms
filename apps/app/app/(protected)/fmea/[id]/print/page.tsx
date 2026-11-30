@@ -168,6 +168,8 @@ export default async function FmeaDocumentPrintPage({ params }: PageProps) {
             <tr className="border-b text-left">
               <th className="py-1 pr-2">{t("fmea.failures.columns.element")}</th>
 
+              <th className="py-1 pr-2">{t("fmea.structure.columns.number")}</th>
+
               <th className="py-1 pr-2">{t("fmea.failures.columns.function")}</th>
 
               <th className="py-1 pr-2">{t("fmea.failures.columns.mode")}</th>
@@ -188,6 +190,8 @@ export default async function FmeaDocumentPrintPage({ params }: PageProps) {
 
               <th className="py-1 pr-2">{t("fmea.failures.columns.detection")}</th>
 
+              <th className="py-1 pr-2">{t("fmea.failures.columns.rpn")}</th>
+
               <th className="py-1 pr-2">{t("fmea.failures.columns.actionPriority")}</th>
 
               <th className="py-1 pr-2">{t("fmea.failures.columns.riskClass")}</th>
@@ -200,6 +204,8 @@ export default async function FmeaDocumentPrintPage({ params }: PageProps) {
               .map((row) => (
                 <tr className="border-b" key={row.id}>
                   <td className="py-1 pr-2">{row.elementCode}</td>
+
+                  <td className="py-1 pr-2">{row.elementNumber}</td>
 
                   <td className="py-1 pr-2">{row.functionName ?? ""}</td>
 
@@ -220,6 +226,8 @@ export default async function FmeaDocumentPrintPage({ params }: PageProps) {
                   <td className="py-1 pr-2">{row.detectionControl ?? ""}</td>
 
                   <td className="py-1 pr-2">{row.detection ?? ""}</td>
+
+                  <td className="py-1 pr-2">{row.rpn ?? ""}</td>
 
                   <td className="py-1 pr-2">{row.actionPriority ?? ""}</td>
 

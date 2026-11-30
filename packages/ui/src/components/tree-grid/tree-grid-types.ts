@@ -84,6 +84,33 @@ export type TreeGridProps<TData> = {
   /** Ek sınıf adı. */
   className?: string;
 
-  /** Hücre içeriğini özel çizmek için; sütun tanımları yerine kullanılır. */
+  /**
+   * Hücre içeriğini özel çizmek için; sütun tanımları yerine kullanılır.
+   *
+   * **`undefined` dönülen sütunlar** varsayılan hücre içeriğiyle çizilir.
+   * `null` dönmek hücreyi boş bırakır.
+   */
   renderCell?: (params: { row: TData; columnId: string; depth: number }) => React.ReactNode;
+
+  /**
+   * Ağaç başlangıçta tamamen açık mı olsun?
+   *
+   * Varsayılan `false`: tüm satırlar kapalı başlar. `true` olduğunda hiç
+   * dokunulmamış satırlar açık sayılır ve ağaç ilk açılışta tamamen görünür.
+   */
+  initiallyExpanded?: boolean;
+
+  /**
+   * "Tümünü aç / daralt" düğmeleri gösterilsin mi?
+   *
+   * Düğmeler bileşenin kendi içinde çizilir; ağacın tüm satırlarına
+   * erişimi yalnızca bileşende vardır.
+   */
+  showExpandControls?: boolean;
+
+  /** "Tümünü aç" düğmesi metni. */
+  expandAllLabel?: string;
+
+  /** "Tümünü daralt" düğmesi metni. */
+  collapseAllLabel?: string;
 };
