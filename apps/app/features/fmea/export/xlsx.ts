@@ -57,7 +57,7 @@ export type FmeaExportSheets = {
 export type FmeaExportInput = {
   header: FmeaExportHeader;
   sheets: FmeaExportSheets;
-  structureRows: { code: string; name: string; level: string; special: boolean }[];
+  structureRows: FmeaExportStructureRow[];
   functionRows: { element: string; name: string; aspect: string; requirement: string | null }[];
   failureRows: FailureTreeRow[];
   actions: FmeaExportAction[];
@@ -127,6 +127,7 @@ function addStructureSheet(workbook: ExcelJS.Workbook, input: FmeaExportInput) {
   sheet.columns = [
     { header: "Code", key: "code", width: 24 },
     { header: "Name", key: "name", width: 40 },
+    { header: "No", key: "number", width: 10 },
     { header: "Level", key: "level", width: 16 },
     { header: "Special characteristic", key: "special", width: 22 },
   ];
@@ -137,11 +138,21 @@ function addStructureSheet(workbook: ExcelJS.Workbook, input: FmeaExportInput) {
     sheet.addRow({
       code: row.code,
       name: row.name,
+      number: row.number,
       level: row.level,
       special: row.special ? "X" : "",
     });
   }
 }
+
+/** Yapı elemanı satırı (export için sadeleştirilmiş). */
+export type FmeaExportStructureRow = {
+  code: string;
+  name: string;
+  level: string;
+  special: boolean;
+  number: string;
+};
 
 /** Fonksiyon analizi sayfası. */
 function addFunctionSheet(workbook: ExcelJS.Workbook, input: FmeaExportInput) {
@@ -172,6 +183,7 @@ function addFailureSheet(workbook: ExcelJS.Workbook, input: FmeaExportInput) {
 
   sheet.columns = [
     { header: "Element", key: "element", width: 30 },
+    { header: "No", key: "number", width: 10 },
     { header: "Function", key: "function", width: 28 },
     { header: "Failure mode", key: "mode", width: 34 },
     { header: "Failure effect (local)", key: "effectLocal", width: 34 },
@@ -184,6 +196,7 @@ function addFailureSheet(workbook: ExcelJS.Workbook, input: FmeaExportInput) {
     { header: "Prevention", key: "prevention", width: 30 },
     { header: "Detection", key: "detectionControl", width: 30 },
     { header: "D", key: "detection", width: 6 },
+    { header: "RPN", key: "rpn", width: 8 },
     { header: "AP", key: "ap", width: 8 },
     { header: "Risk class", key: "riskClass", width: 12 },
     { header: "Special action", key: "specialAction", width: 14 },
@@ -195,6 +208,7 @@ function addFailureSheet(workbook: ExcelJS.Workbook, input: FmeaExportInput) {
   for (const row of input.failureRows) {
     sheet.addRow({
       element: `${row.elementCode} ${row.elementName}`,
+      number: row.elementNumber ?? "",
       function: row.functionName ?? "",
       mode: row.mode ?? "",
       effectLocal: row.effectLocal ?? "",
@@ -207,6 +221,7 @@ function addFailureSheet(workbook: ExcelJS.Workbook, input: FmeaExportInput) {
       prevention: row.prevention ?? "",
       detectionControl: row.detectionControl ?? "",
       detection: row.detection ?? "",
+      rpn: row.rpn ?? "",
       ap: row.actionPriority ?? "",
       riskClass: row.riskClass ?? "",
       specialAction: row.specialAction ? "X" : "",

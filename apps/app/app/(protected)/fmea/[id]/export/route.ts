@@ -4,6 +4,7 @@ import { requireAuthContext } from "@/features/auth/session";
 import { buildFmeaWorkbook, type FmeaExportInput } from "@/features/fmea/export/xlsx";
 import { buildFailureTree, flattenFailureTree } from "@/features/fmea/failure-tree";
 import { getFmeaDocumentDetailData, requireFmeaAccess } from "@/features/fmea/server";
+import { numberStructureElements } from "@/features/fmea/structure-numbering";
 
 type RouteContext = {
   params: Promise<{ id: string }>;
@@ -47,6 +48,9 @@ export async function GET(_request: Request, context: RouteContext) {
   const functionById = new Map(data.functions.map((entry) => [entry.id, entry]));
   const modeById = new Map(data.failureModes.map((mode) => [mode.id, mode]));
 
+  /* Yapı elemanlarının hiyerarşik numaraları türetilir. */
+  const elementNumbers = numberStructureElements(data.structureElements);
+
   const input: FmeaExportInput = {
     header: {
       code: data.document.code,
@@ -68,6 +72,7 @@ export async function GET(_request: Request, context: RouteContext) {
     structureRows: data.structureElements.map((element) => ({
       code: element.code,
       name: element.name,
+      number: elementNumbers.get(element.id) ?? "",
       level: element.level,
       special: element.isSpecialCharacteristic,
     })),

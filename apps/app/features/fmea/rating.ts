@@ -313,6 +313,21 @@ export function computeRiskClass(
 }
 
 /**
+ * Risk Öncelik Sayısı (RPN).
+ *
+ * Klasik AIAG ürünü: `RPN = S × O × D`. Action Priority'nin yerini almaz;
+ * risk sayısı hâlâ raporlanan değerlerden biridir ve karşılaştırma için
+ * kullanılır.
+ */
+export function computeRpn(
+  severity: Severity,
+  occurrence: Occurrence,
+  detection: Detection,
+): number {
+  return severity * occurrence * detection;
+}
+
+/**
  * Etkinlik derecesinin karşılık geldiği ölçek bandının ortası.
  *
  * VDA'da oluşma değeri doğrudan önleme kontrolünün etkinliğidir ve

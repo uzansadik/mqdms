@@ -44,6 +44,7 @@ import {
   updateStructureElementAction,
 } from "../actions";
 import type { FmeaStructureElementFormValues } from "../schema";
+import { numberStructureElements } from "../structure-numbering";
 
 /** Yapı elemanı satırı. */
 export type FmeaStructureRow = {
@@ -97,8 +98,12 @@ export function FmeaStructurePanel({
 
   const tree = useMemo(() => buildTree(elements), [elements]);
 
+  /** Hiyerarşik numaralar türetilir; ağaç değişince kendiliğinden yenilenir. */
+  const numbers = useMemo(() => numberStructureElements(elements), [elements]);
+
   const columns = useMemo<TreeGridColumn<FmeaStructureRow>[]>(
     () => [
+      { id: "number", header: t("fmea.structure.columns.number") },
       { id: "code", header: t("fmea.structure.columns.code") },
       { id: "name", header: t("fmea.structure.columns.name") },
       { id: "level", header: t("fmea.structure.columns.level") },
@@ -110,6 +115,7 @@ export function FmeaStructurePanel({
 
   const columnWidths = useMemo(
     () => ({
+      number: "minmax(60px, 0.4fr)",
       code: "minmax(160px, 1fr)",
       name: "minmax(220px, 1.6fr)",
       level: "minmax(130px, 0.8fr)",
@@ -121,6 +127,20 @@ export function FmeaStructurePanel({
 
   const renderCell = useCallback(
     ({ row, columnId }: { row: FmeaStructureRow; columnId: string }) => {
+      if (columnId === "number") {
+        return (
+          <span className="text-muted-foreground tabular-nums">{numbers.get(row.id) ?? ""}</span>
+        );
+      }
+
+      if (columnId === "code") {
+        return <span className="font-medium">{row.code}</span>;
+      }
+
+      if (columnId === "name") {
+        return <span>{row.name}</span>;
+      }
+
       if (columnId === "level") {
         return <Badge variant="outline">{t(`fmea.structureLevel.${row.level}`)}</Badge>;
       }
@@ -166,7 +186,7 @@ export function FmeaStructurePanel({
 
       return null;
     },
-    [editable, t],
+    [editable, numbers, t],
   );
 
   async function remove() {
@@ -300,15 +320,19 @@ export function FmeaStructurePanel({
 
       <TreeGrid
         className="h-[520px] rounded-md border"
+        collapseAllLabel={t("fmea.structure.actions.collapseAll")}
         columnWidths={columnWidths}
         columns={columns}
         data={tree.roots}
         emptyMessage={t("fmea.documents.empty.description")}
+        expandAllLabel={t("fmea.structure.actions.expandAll")}
         getChildren={(row) => tree.childrenOf.get(row.id) ?? []}
         getRowId={(row) => row.id}
+        initiallyExpanded
         onRowClick={(row) => setSelectedKey(row.id)}
         renderCell={renderCell}
         selectedId={selectedKey}
+        showExpandControls
       />
 
       <Dialog onOpenChange={setIsStepOpen} open={isStepOpen}>
