@@ -5,26 +5,23 @@ import {
   item,
   itemGroup,
   process,
-  processVariant,
-  processVariantRevision,
+  processStep,
   processVariantRevisionFlow,
 } from "@mqdms/db/schema";
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, isNull } from "drizzle-orm";
 
 import type { FmeaSourceImportValues } from "./schema";
 
 /**
  * Yapı analizi kaynaklarından içe aktarım.
  *
- * AIAG–VDA adım 2 ("yapı analizi") için gereken ağaç, organizasyonun
- * mevcut kayıtlarından türetilir:
+ * AIAG–VDA adım 2 ("yapı analizi") için gereken ağaç, organizasyonun mevcut
+ * kayıtlarından türetilir. Kaynak **kullanıcı seçer**; FMEA'nın hiçbir
+ * kayda bağımlılığı yoktur.
  *
- * - `FLOW` (PFMEA): revision'ın akışındaki faaliyetler.
- * - `ITEM` (DFMEA): ürün grubu → ürün hiyerarşisi.
- * - `PROCESS` (SFMEA): ana proses → varyant → revision.
- *
- * İçe aktarım **yalnızca yapı elemanlarını** üretir; hata modu, neden,
- * kontrol ve aksiyon satırlarına dokunulmaz.
+ * - `PROCESS`: master process + onun adımları (`OP10`, `OP20` …) — PFMEA.
+ * - `ITEM`: ürün grubu → ürün hiyerarşisi — DFMEA.
+ * - `FLOW`: seçilen process variant revision'ın akış node'ları — izlenebilirlik.
  */
 
 /** İçe aktarımda üretilen satır. */
@@ -34,6 +31,7 @@ export type ImportedStructureRow = {
   code: string;
   name: string;
   description: string | null;
+  processStepId: string | null;
   flowNodeId: string | null;
   itemId: string | null;
   processWorkElementId: string | null;
@@ -48,27 +46,180 @@ export type ImportedStructureRow = {
  */
 export async function buildImportedStructureRows(
   organizationId: string,
-  revisionId: string,
   input: FmeaSourceImportValues,
   client: DbClient | typeof db = db,
 ): Promise<ImportedStructureRow[]> {
-  if (input.source === "FLOW") {
-    return buildFlowRows(organizationId, revisionId, client);
+  const sourceId = input.sourceId?.trim() ? input.sourceId.trim() : null;
+
+  if (input.source === "PROCESS") {
+    return buildProcessRows(organizationId, sourceId, client);
   }
 
   if (input.source === "ITEM") {
     return buildItemRows(organizationId, client);
   }
 
-  return buildProcessRows(organizationId, revisionId, client);
+  return buildFlowRows(organizationId, sourceId, client);
 }
 
-/** PFMEA: revision'ın akışındaki faaliyetler. */
+/** PFMEA: master process ve onun adımları. */
+async function buildProcessRows(
+  organizationId: string,
+  processId: string | null,
+  client: DbClient | typeof db = db,
+): Promise<ImportedStructureRow[]> {
+  if (!processId) {
+    return [];
+  }
+
+  const master = await client
+    .select({ id: process.id, code: process.code, name: process.name })
+    .from(process)
+    .where(
+      and(
+        eq(process.organizationId, organizationId),
+        eq(process.id, processId),
+        isNull(process.archivedAt),
+      ),
+    )
+    .limit(1);
+
+  if (!master[0]) {
+    return [];
+  }
+
+  const steps = await client
+    .select({
+      id: processStep.id,
+      operationNumber: processStep.operationNumber,
+      name: processStep.name,
+      description: processStep.description,
+      sortOrder: processStep.sortOrder,
+    })
+    .from(processStep)
+    .where(
+      and(
+        eq(processStep.organizationId, organizationId),
+        eq(processStep.processId, processId),
+        isNull(processStep.archivedAt),
+      ),
+    )
+    .orderBy(asc(processStep.sortOrder), asc(processStep.operationNumber));
+
+  const rows: ImportedStructureRow[] = [
+    {
+      parentIndex: null,
+      level: "SYSTEM",
+      code: master[0].code,
+      name: master[0].name,
+      description: null,
+      processStepId: null,
+      flowNodeId: null,
+      itemId: null,
+      processWorkElementId: null,
+      sortOrder: 0,
+    },
+  ];
+
+  for (const step of steps) {
+    rows.push({
+      parentIndex: 0,
+      level: "SUBSYSTEM",
+      code: step.operationNumber,
+      name: step.name,
+      description: step.description,
+      processStepId: step.id,
+      flowNodeId: null,
+      itemId: null,
+      processWorkElementId: null,
+      sortOrder: rows.length,
+    });
+  }
+
+  return rows;
+}
+
+/**
+ * DFMEA: ürün grubu → ürün hiyerarşisi.
+ *
+ * Ürün grubu alt sistem, ürün bileşen seviyesindedir.
+ */
+async function buildItemRows(
+  organizationId: string,
+  client: DbClient | typeof db = db,
+): Promise<ImportedStructureRow[]> {
+  const groups = await client
+    .select({ id: itemGroup.id, name: itemGroup.name })
+    .from(itemGroup)
+    .where(and(eq(itemGroup.organizationId, organizationId), isNull(itemGroup.archivedAt)))
+    .orderBy(asc(itemGroup.name));
+
+  const items = await client
+    .select({
+      id: item.id,
+      name: item.name,
+      code: item.code,
+      itemGroupId: item.itemGroupId,
+    })
+    .from(item)
+    .where(and(eq(item.organizationId, organizationId), isNull(item.archivedAt)))
+    .orderBy(asc(item.code));
+
+  const rows: ImportedStructureRow[] = [];
+  const groupIndex = new Map<string, number>();
+
+  for (const group of groups) {
+    groupIndex.set(group.id, rows.length);
+
+    rows.push({
+      parentIndex: null,
+      level: "SUBSYSTEM",
+      code: group.name,
+      name: group.name,
+      description: null,
+      processStepId: null,
+      flowNodeId: null,
+      itemId: null,
+      processWorkElementId: null,
+      sortOrder: rows.length,
+    });
+  }
+
+  for (const entry of items) {
+    const parentIndex = entry.itemGroupId ? (groupIndex.get(entry.itemGroupId) ?? null) : null;
+
+    rows.push({
+      parentIndex,
+      level: "COMPONENT",
+      code: entry.code,
+      name: entry.name,
+      description: null,
+      processStepId: null,
+      flowNodeId: null,
+      itemId: entry.id,
+      processWorkElementId: null,
+      sortOrder: rows.length,
+    });
+  }
+
+  return rows;
+}
+
+/**
+ * Akış: seçilen process variant revision'ın node'ları.
+ *
+ * `sourceId` boşsa hiçbir satır üretilmez: akış kaynağı her zaman açıkça
+ * seçilen bir revision'a aittir.
+ */
 async function buildFlowRows(
   organizationId: string,
-  revisionId: string,
-  client: DbClient | typeof db,
+  revisionId: string | null,
+  client: DbClient | typeof db = db,
 ): Promise<ImportedStructureRow[]> {
+  if (!revisionId) {
+    return [];
+  }
+
   const nodes = await client
     .select({
       id: flowNode.id,
@@ -93,165 +244,10 @@ async function buildFlowRows(
     code: node.title,
     name: node.title,
     description: node.description,
+    processStepId: null,
     flowNodeId: node.id,
     itemId: null,
     processWorkElementId: null,
     sortOrder: index,
   }));
-}
-
-/**
- * DFMEA: ürün grubu → ürün hiyerarşisi.
- *
- * Ürün grubu alt sistem, ürün bileşen seviyesindedir.
- */
-async function buildItemRows(
-  organizationId: string,
-  client: DbClient | typeof db,
-): Promise<ImportedStructureRow[]> {
-  const groups = await client
-    .select({ id: itemGroup.id, name: itemGroup.name })
-    .from(itemGroup)
-    .where(eq(itemGroup.organizationId, organizationId))
-    .orderBy(asc(itemGroup.name));
-
-  const items = await client
-    .select({
-      id: item.id,
-      name: item.name,
-      code: item.code,
-      itemGroupId: item.itemGroupId,
-    })
-    .from(item)
-    .where(eq(item.organizationId, organizationId))
-    .orderBy(asc(item.code));
-
-  const rows: ImportedStructureRow[] = [];
-  const groupIndex = new Map<string, number>();
-
-  for (const group of groups) {
-    groupIndex.set(group.id, rows.length);
-
-    rows.push({
-      parentIndex: null,
-      level: "SUBSYSTEM",
-      code: group.name,
-      name: group.name,
-      description: null,
-      flowNodeId: null,
-      itemId: null,
-      processWorkElementId: null,
-      sortOrder: rows.length,
-    });
-  }
-
-  for (const entry of items) {
-    const parentIndex = entry.itemGroupId ? (groupIndex.get(entry.itemGroupId) ?? null) : null;
-
-    rows.push({
-      parentIndex,
-      level: "COMPONENT",
-      code: entry.code,
-      name: entry.name,
-      description: null,
-      flowNodeId: null,
-      itemId: entry.id,
-      processWorkElementId: null,
-      sortOrder: rows.length,
-    });
-  }
-
-  return rows;
-}
-
-/** SFMEA: ana proses → varyant → revision. */
-async function buildProcessRows(
-  organizationId: string,
-  revisionId: string,
-  client: DbClient | typeof db,
-): Promise<ImportedStructureRow[]> {
-  const revision = await client
-    .select({
-      id: processVariantRevision.id,
-      revision: processVariantRevision.revision,
-      variantId: processVariantRevision.processVariantId,
-    })
-    .from(processVariantRevision)
-    .where(
-      and(
-        eq(processVariantRevision.organizationId, organizationId),
-        eq(processVariantRevision.id, revisionId),
-      ),
-    )
-    .limit(1);
-
-  if (!revision[0]) {
-    return [];
-  }
-
-  const variant = await client
-    .select({
-      id: processVariant.id,
-      code: processVariant.code,
-      name: processVariant.name,
-      processId: processVariant.processId,
-    })
-    .from(processVariant)
-    .where(
-      and(
-        eq(processVariant.organizationId, organizationId),
-        eq(processVariant.id, revision[0].variantId),
-      ),
-    )
-    .limit(1);
-
-  if (!variant[0]) {
-    return [];
-  }
-
-  const master = await client
-    .select({ id: process.id, code: process.code, name: process.name })
-    .from(process)
-    .where(and(eq(process.organizationId, organizationId), eq(process.id, variant[0].processId)))
-    .limit(1);
-
-  if (!master[0]) {
-    return [];
-  }
-
-  return [
-    {
-      parentIndex: null,
-      level: "SYSTEM",
-      code: master[0].code,
-      name: master[0].name,
-      description: null,
-      flowNodeId: null,
-      itemId: null,
-      processWorkElementId: null,
-      sortOrder: 0,
-    },
-    {
-      parentIndex: 0,
-      level: "SUBSYSTEM",
-      code: variant[0].code,
-      name: variant[0].name,
-      description: null,
-      flowNodeId: null,
-      itemId: null,
-      processWorkElementId: null,
-      sortOrder: 1,
-    },
-    {
-      parentIndex: 1,
-      level: "COMPONENT",
-      code: revision[0].revision,
-      name: `Revision ${revision[0].revision}`,
-      description: null,
-      flowNodeId: null,
-      itemId: null,
-      processWorkElementId: null,
-      sortOrder: 2,
-    },
-  ];
 }

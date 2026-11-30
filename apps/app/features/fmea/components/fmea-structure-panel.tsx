@@ -23,6 +23,7 @@ import {
 } from "@mqdms/ui/components/dialog";
 import { Field, FieldError, FieldGroup, FieldLabel } from "@mqdms/ui/components/field";
 import { Input } from "@mqdms/ui/components/input";
+import { Label } from "@mqdms/ui/components/label";
 import { NativeSelect, NativeSelectOption } from "@mqdms/ui/components/native-select";
 import { Textarea } from "@mqdms/ui/components/textarea";
 import { TreeGrid, type TreeGridColumn } from "@mqdms/ui/components/tree-grid";
@@ -30,6 +31,11 @@ import { Pencil, Plus, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useMemo, useState } from "react";
 import { toast } from "sonner";
+
+import {
+  ProcessStepForm,
+  type ProcessStepOption,
+} from "@/features/process-steps/components/process-step-form";
 
 import {
   createStructureElementAction,
@@ -48,6 +54,7 @@ export type FmeaStructureRow = {
   description: string | null;
   level: "SYSTEM" | "SUBSYSTEM" | "COMPONENT";
   isSpecialCharacteristic: boolean;
+  processStepId: string | null;
   flowNodeId: string | null;
   itemId: string | null;
 };
@@ -56,6 +63,8 @@ type FmeaStructurePanelProps = {
   documentId: string;
   fmeaType: "PFMEA" | "DFMEA" | "SFMEA";
   elements: FmeaStructureRow[];
+  /** Adım oluşturulurken seçilebilecek ana prosesler. */
+  processes: ProcessStepOption[];
   editable: boolean;
 };
 
@@ -64,11 +73,16 @@ type FmeaStructurePanelProps = {
  *
  * Yapı ağacı AIAG–VDA adım 2'nin çıktısıdır. Ağaç `TreeGrid` ile gösterilir;
  * satırlar formlar üzerinden düzenlenir.
+ *
+ * "Adım ekle" akışı gerçek bir `process_step` kaydı yaratır ve onu ağaca
+ * bağlar: kullanıcı analiz ettiği prosesi ve adımlarını FMEA içinden
+ * tanımlayıp devam edebilir.
  */
 export function FmeaStructurePanel({
   documentId,
   fmeaType,
   elements,
+  processes,
   editable,
 }: FmeaStructurePanelProps) {
   const { t } = useI18n();
@@ -76,7 +90,10 @@ export function FmeaStructurePanel({
 
   const [editing, setEditing] = useState<FmeaStructureRow | null>(null);
   const [isFormOpen, setIsFormOpen] = useState(false);
+  const [isStepOpen, setIsStepOpen] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<FmeaStructureRow | null>(null);
+  const [selectedKey, setSelectedKey] = useState<string | null>(null);
+  const [importProcessId, setImportProcessId] = useState("");
 
   const tree = useMemo(() => buildTree(elements), [elements]);
 
@@ -171,9 +188,13 @@ export function FmeaStructurePanel({
   }
 
   async function importFromSource() {
-    const source = fmeaType === "PFMEA" ? "FLOW" : fmeaType === "DFMEA" ? "ITEM" : "PROCESS";
+    const source = fmeaType === "PFMEA" ? "PROCESS" : fmeaType === "DFMEA" ? "ITEM" : "FLOW";
 
-    const result = await importStructureFromSourceAction({ documentId, source });
+    const result = await importStructureFromSourceAction({
+      documentId,
+      source,
+      sourceId: source === "PROCESS" ? importProcessId : "",
+    });
 
     if (!result.success) {
       toast.error(result.error);
@@ -182,6 +203,38 @@ export function FmeaStructurePanel({
     }
 
     toast.success(t("fmea.structure.import.done", { count: result.created ?? 0 }));
+    router.refresh();
+  }
+
+  /**
+   * Yeni bir proses adımı oluşturur ve ağaca bağlar.
+   *
+   * Kullanıcı analiz ettiği prosesi ve adımını FMEA içinden tanımlar;
+   * adım gerçek bir `process_step` kaydıdır ve diğer FMEA'lar ile
+   * paylaşılabilir.
+   */
+  async function attachStep(stepId: string, step: { operationNumber: string; name: string }) {
+    const result = await createStructureElementAction(documentId, {
+      parentId: selectedKey ?? "",
+      level: "SUBSYSTEM",
+      code: step.operationNumber,
+      name: step.name,
+      description: "",
+      processStepId: stepId,
+      flowNodeId: "",
+      itemId: "",
+      processWorkElementId: "",
+      isSpecialCharacteristic: false,
+    });
+
+    if (!result.success) {
+      toast.error(result.error);
+
+      return;
+    }
+
+    toast.success(t("common.save"));
+    setIsStepOpen(false);
     router.refresh();
   }
 
@@ -205,14 +258,45 @@ export function FmeaStructurePanel({
                 setEditing(null);
                 setIsFormOpen(true);
               }}
+              variant="outline"
             >
               <Plus />
 
               {t("fmea.structure.add")}
             </Button>
+
+            <Button onClick={() => setIsStepOpen(true)}>
+              <Plus />
+
+              {t("fmea.structure.addStep")}
+            </Button>
           </div>
         ) : null}
       </div>
+
+      {editable && processes.length > 0 ? (
+        <div className="flex flex-wrap items-end gap-2">
+          <div className="min-w-64">
+            <Label htmlFor="structure-import-process">
+              {t("fmea.structure.import.process.label")}
+            </Label>
+
+            <NativeSelect
+              id="structure-import-process"
+              onChange={(event) => setImportProcessId(event.target.value)}
+              value={importProcessId}
+            >
+              <NativeSelectOption value="">-</NativeSelectOption>
+
+              {processes.map((option) => (
+                <NativeSelectOption key={option.id} value={option.id}>
+                  {option.code} — {option.name}
+                </NativeSelectOption>
+              ))}
+            </NativeSelect>
+          </div>
+        </div>
+      ) : null}
 
       <TreeGrid
         className="h-[520px] rounded-md border"
@@ -222,8 +306,27 @@ export function FmeaStructurePanel({
         emptyMessage={t("fmea.documents.empty.description")}
         getChildren={(row) => tree.childrenOf.get(row.id) ?? []}
         getRowId={(row) => row.id}
+        onRowClick={(row) => setSelectedKey(row.id)}
         renderCell={renderCell}
+        selectedId={selectedKey}
       />
+
+      <Dialog onOpenChange={setIsStepOpen} open={isStepOpen}>
+        <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>{t("fmea.structure.addStep")}</DialogTitle>
+
+            <DialogDescription>{t("processSteps.description")}</DialogDescription>
+          </DialogHeader>
+
+          <ProcessStepForm
+            onCancel={() => setIsStepOpen(false)}
+            onSaved={(stepId, step) => void attachStep(stepId, step)}
+            processes={processes}
+            showCancel
+          />
+        </DialogContent>
+      </Dialog>
 
       <Dialog onOpenChange={setIsFormOpen} open={isFormOpen}>
         <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-2xl">
@@ -305,6 +408,7 @@ function FmeaStructureElementForm({
       description,
       level,
       parentId,
+      processStepId: element?.processStepId ?? "",
       flowNodeId: element?.flowNodeId ?? "",
       itemId: element?.itemId ?? "",
       processWorkElementId: "",

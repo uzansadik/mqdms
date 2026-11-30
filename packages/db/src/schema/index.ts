@@ -23,6 +23,7 @@ export * from "./mes/process-io";
 export * from "./mes/process-requirement";
 export * from "./mes/process-variant";
 export * from "./mes/process-variant-revision";
+export * from "./mes/process-step";
 export * from "./mes/process-work-element";
 export * from "./mes/relations";
 export * from "./organization/plant";

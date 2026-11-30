@@ -130,8 +130,8 @@ describe("fabrika rol seed sürümleri", () => {
     }
   });
 
-  it("güncel sürüm beştir", () => {
-    expect(FACTORY_SEED_VERSION).toBe("5");
+  it("güncel sürüm altıdır", () => {
+    expect(FACTORY_SEED_VERSION).toBe("6");
   });
 
   it("sürüm izinleri permission kataloğunda yer alır", () => {

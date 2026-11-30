@@ -112,6 +112,8 @@ export const fmeaDocumentFormSchema = z.object({
   scopeDescription: optionalText(4000),
   responsibility: optionalText(200),
   targetDate: optionalText(20),
+  /** Analiz edilen proses; opsiyonel. */
+  processId: optionalId,
 });
 
 export type FmeaDocumentFormValues = z.infer<typeof fmeaDocumentFormSchema>;
@@ -123,6 +125,7 @@ export const fmeaStructureElementFormSchema = z.object({
   code: z.string().trim().min(1, "Kod zorunludur.").max(64, "Kod en fazla 64 karakter olabilir."),
   name: z.string().trim().min(1, "Ad zorunludur.").max(200, "Ad en fazla 200 karakter olabilir."),
   description: optionalText(2000),
+  processStepId: optionalId,
   flowNodeId: optionalId,
   itemId: optionalId,
   processWorkElementId: optionalId,
@@ -263,7 +266,9 @@ export type FmeaDocumentTransitionValues = z.infer<typeof fmeaDocumentTransition
  */
 export const fmeaSourceImportSchema = z.object({
   documentId: z.string().trim().uuid("Belge zorunludur."),
-  source: z.enum(["FLOW", "ITEM", "PROCESS"]),
+  /** Kaynak: proses adımları, ürün yapısı veya akış. */
+  source: z.enum(["PROCESS", "ITEM", "FLOW"]),
+  /** Kaynağın kaydı; kullanıcı seçer. */
   sourceId: optionalId,
 });
 

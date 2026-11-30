@@ -1,6 +1,5 @@
 import { relations } from "drizzle-orm";
 
-import { fmeaDocument } from "../quality/fmea-document";
 import { flow, processVariantRevisionFlow } from "./flow";
 import { flowEdge } from "./flow-edge";
 import { flowNode } from "./flow-node";
@@ -12,6 +11,7 @@ import {
 import { flowNodeFunction, processFunction, processFunctionRequirement } from "./process-function";
 import { processIoDefinition } from "./process-io";
 import { processRequirement } from "./process-requirement";
+import { processStep } from "./process-step";
 import { processVariant } from "./process-variant";
 import { processVariantRevision } from "./process-variant-revision";
 import { flowNodeWorkElement, processWorkElement } from "./process-work-element";
@@ -26,6 +26,8 @@ import { flowNodeWorkElement, processWorkElement } from "./process-work-element"
 
 export const processRelations = relations(process, ({ many }) => ({
   variants: many(processVariant),
+
+  steps: many(processStep),
 }));
 
 export const processVariantRelations = relations(processVariant, ({ one, many }) => ({
@@ -66,8 +68,6 @@ export const processVariantRevisionRelations = relations(
     ioDefinitions: many(processIoDefinition),
 
     applicabilities: many(processVariantApplicability),
-
-    fmeaDocuments: many(fmeaDocument),
   }),
 );
 
@@ -224,3 +224,28 @@ export const processVariantApplicabilityItemGroupRelations = relations(
     }),
   }),
 );
+
+export const processStepRelations = relations(processStep, ({ one, many }) => ({
+  process: one(process, {
+    fields: [processStep.processId],
+    references: [process.id],
+  }),
+
+  processVariant: one(processVariant, {
+    fields: [processStep.processVariantId],
+    references: [processVariant.id],
+  }),
+
+  sourceVariantRevision: one(processVariantRevision, {
+    fields: [processStep.sourceVariantRevisionId],
+    references: [processVariantRevision.id],
+  }),
+
+  derivedSteps: many(processStep, { relationName: "processStepDerivedFrom" }),
+
+  derivedFrom: one(processStep, {
+    fields: [processStep.derivedFromId],
+    references: [processStep.id],
+    relationName: "processStepDerivedFrom",
+  }),
+}));

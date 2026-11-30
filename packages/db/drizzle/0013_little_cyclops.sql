@@ -1,0 +1,3 @@
+ALTER TABLE "fmea_document" ADD COLUMN "process_id" uuid;--> statement-breakpoint
+ALTER TABLE "fmea_document" ADD CONSTRAINT "fmea_document_process_org_fk" FOREIGN KEY ("organization_id","process_id") REFERENCES "public"."process"("organization_id","id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+CREATE INDEX "fmea_document_process_id_idx" ON "fmea_document" USING btree ("process_id");

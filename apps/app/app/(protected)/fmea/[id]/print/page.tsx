@@ -7,12 +7,7 @@ import { buildFailureTree, flattenFailureTree } from "@/features/fmea/failure-tr
 import { getFmeaDocumentDetailData, requireFmeaAccess } from "@/features/fmea/server";
 
 type PageProps = {
-  params: Promise<{
-    processId: string;
-    variantId: string;
-    revisionId: string;
-    documentId: string;
-  }>;
+  params: Promise<{ id: string }>;
 };
 
 /**
@@ -26,7 +21,7 @@ export default async function FmeaDocumentPrintPage({ params }: PageProps) {
 
   await requireFmeaAccess("read");
 
-  const { documentId } = await params;
+  const { id: documentId } = await params;
 
   const data = await getFmeaDocumentDetailData(context.organizationId, documentId);
 

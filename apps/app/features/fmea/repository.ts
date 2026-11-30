@@ -11,7 +11,7 @@ import {
   fmeaSpecialCharacteristic,
   fmeaStructureElement,
 } from "@mqdms/db/schema";
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, ilike, inArray, or } from "drizzle-orm";
 
 import type { ActionPriorityRow, RiskClassRow } from "./rating";
 import type {
@@ -39,7 +39,7 @@ import type {
 export type FmeaDocumentRecord = {
   id: string;
   organizationId: string;
-  processVariantRevisionId: string;
+  processId: string | null;
   code: string;
   name: string;
   description: string | null;
@@ -70,6 +70,7 @@ export type FmeaStructureElementRecord = {
   code: string;
   name: string;
   description: string | null;
+  processStepId: string | null;
   flowNodeId: string | null;
   itemId: string | null;
   processWorkElementId: string | null;
@@ -173,7 +174,7 @@ export type FmeaSpecialCharacteristicRecord = {
 const documentSelection = {
   id: fmeaDocument.id,
   organizationId: fmeaDocument.organizationId,
-  processVariantRevisionId: fmeaDocument.processVariantRevisionId,
+  processId: fmeaDocument.processId,
   code: fmeaDocument.code,
   name: fmeaDocument.name,
   description: fmeaDocument.description,
@@ -194,19 +195,50 @@ const documentSelection = {
   updatedAt: fmeaDocument.updatedAt,
 } as const;
 
+/** FMEA listesi filtreleri. */
+export type FmeaDocumentFilters = {
+  /** FMEA tipi. */
+  fmeaType?: "PFMEA" | "DFMEA" | "SFMEA";
+  /** Belge durumu. */
+  status?: "DRAFT" | "IN_REVIEW" | "APPROVED" | "RELEASED";
+  /** Analiz edilen proses. */
+  processId?: string;
+  /** Serbest metin araması (kod ve ad). */
+  query?: string;
+};
+
 /**
- * Bir revision'daki FMEA belgeleri.
+ * FMEA belgeleri.
  *
- * `revisionId` verilmezse organizasyonun tüm belgeleri döner.
+ * FMEA'lar bağımsız belgelerdir; filtreler verilmezse organizasyonun tüm
+ * belgeleri döner.
  */
 export async function listFmeaDocuments(
   organizationId: string,
-  revisionId?: string,
+  filters: FmeaDocumentFilters = {},
 ): Promise<FmeaDocumentRecord[]> {
   const conditions = [eq(fmeaDocument.organizationId, organizationId)];
 
-  if (revisionId) {
-    conditions.push(eq(fmeaDocument.processVariantRevisionId, revisionId));
+  if (filters.fmeaType) {
+    conditions.push(eq(fmeaDocument.fmeaType, filters.fmeaType));
+  }
+
+  if (filters.status) {
+    conditions.push(eq(fmeaDocument.status, filters.status));
+  }
+
+  if (filters.processId) {
+    conditions.push(eq(fmeaDocument.processId, filters.processId));
+  }
+
+  if (filters.query) {
+    const pattern = `%${filters.query.trim()}%`;
+
+    const search = or(ilike(fmeaDocument.code, pattern), ilike(fmeaDocument.name, pattern));
+
+    if (search) {
+      conditions.push(search);
+    }
   }
 
   return db
@@ -246,6 +278,7 @@ export async function listStructureElements(
       code: fmeaStructureElement.code,
       name: fmeaStructureElement.name,
       description: fmeaStructureElement.description,
+      processStepId: fmeaStructureElement.processStepId,
       flowNodeId: fmeaStructureElement.flowNodeId,
       itemId: fmeaStructureElement.itemId,
       processWorkElementId: fmeaStructureElement.processWorkElementId,
@@ -278,6 +311,7 @@ export async function getStructureElement(
       code: fmeaStructureElement.code,
       name: fmeaStructureElement.name,
       description: fmeaStructureElement.description,
+      processStepId: fmeaStructureElement.processStepId,
       flowNodeId: fmeaStructureElement.flowNodeId,
       itemId: fmeaStructureElement.itemId,
       processWorkElementId: fmeaStructureElement.processWorkElementId,
@@ -586,6 +620,7 @@ export async function listStructureElementsByDocuments(
       code: fmeaStructureElement.code,
       name: fmeaStructureElement.name,
       description: fmeaStructureElement.description,
+      processStepId: fmeaStructureElement.processStepId,
       flowNodeId: fmeaStructureElement.flowNodeId,
       itemId: fmeaStructureElement.itemId,
       processWorkElementId: fmeaStructureElement.processWorkElementId,

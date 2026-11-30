@@ -92,6 +92,10 @@ export const resources = {
     label: "Ana Prosesler",
     actions: ["read", "create", "update", "archive", "restore", "manageVariants", "derive"],
   },
+  processSteps: {
+    label: "Proses Adımları",
+    actions: ["read", "create", "update", "archive"],
+  },
   processVariants: {
     label: "Proses Varyantları",
     actions: [

@@ -1,6 +1,6 @@
 import { relations } from "drizzle-orm";
 
-import { processVariantRevision } from "../mes/process-variant-revision";
+import { process } from "../mes/process";
 import { fmeaAction } from "./fmea-action";
 import { fmeaControl } from "./fmea-control";
 import { fmeaDocument } from "./fmea-document";
@@ -18,9 +18,9 @@ import { fmeaStructureElement } from "./fmea-structure";
  */
 
 export const fmeaDocumentRelations = relations(fmeaDocument, ({ one, many }) => ({
-  processVariantRevision: one(processVariantRevision, {
-    fields: [fmeaDocument.processVariantRevisionId],
-    references: [processVariantRevision.id],
+  process: one(process, {
+    fields: [fmeaDocument.processId],
+    references: [process.id],
   }),
 
   structureElements: many(fmeaStructureElement),

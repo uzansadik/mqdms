@@ -52,8 +52,9 @@ export type FmeaDocumentListItem = {
 };
 
 type FmeaDocumentPanelProps = {
-  revisionId: string;
   documents: FmeaDocumentListItem[];
+  /** Analiz edilebilecek ana prosesler. */
+  processes?: { id: string; code: string; name: string }[];
   /**
    * Belge detayının taban adresi.
    *
@@ -75,14 +76,13 @@ type FmeaDocumentPanelProps = {
 };
 
 /**
- * Process Variant Revision içindeki FMEA belgeleri.
+ * FMEA belgeleri.
  *
- * FMEA, revision'ın teknik içeriğidir: belge yaşam döngüsü revision'ın
- * yaşam döngüsüyle birlikte yürür.
+ * FMEA **bağımsız** bir kalite belgesidir: modülün kendi giriş noktasıdır.
  */
 export function FmeaDocumentPanel({
-  revisionId,
   documents,
+  processes = [],
   detailHrefBase,
   canCreate,
   createHint,
@@ -123,7 +123,7 @@ export function FmeaDocumentPanel({
                   setIsCreateOpen(false);
                   router.refresh();
                 }}
-                revisionId={revisionId}
+                processes={processes}
               />
 
               <DialogFooter>

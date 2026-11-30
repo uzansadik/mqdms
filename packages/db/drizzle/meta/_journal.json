@@ -85,6 +85,20 @@
       "when": 1795788918538,
       "tag": "0011_chubby_madripoor",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1796025631527,
+      "tag": "0012_wet_lady_mastermind",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1796025680123,
+      "tag": "0013_little_cyclops",
+      "breakpoints": true
     }
   ]
 }
